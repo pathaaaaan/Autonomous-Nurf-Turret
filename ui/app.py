@@ -25,7 +25,9 @@ import numpy as np
 
 from face_module import FaceRecognizer
 from face_module.vision.detector import detect_faces
+from face_module.config import MIN_FACE_SIZE
 from pose_module.pose_module import PoseModule
+from pose_module.action_cues import ActionCueAnalyzer
 from threat_scorer.threat_module import ThreatModule
 
 HOST = "127.0.0.1"
@@ -43,6 +45,7 @@ class VisionEngine:
         self.lock = threading.Lock()
         self.face = FaceRecognizer(str(ROOT / "database"))
         self.pose = PoseModule(str(ROOT / "pose_module/model/movenet_thunder.tflite"))
+        self.action_cues = ActionCueAnalyzer()
         self.threat = ThreatModule()
 
     @staticmethod
@@ -65,6 +68,7 @@ class VisionEngine:
             threat = self.threat.update(faces, pose)
             keypoints = pose["keypoints"][0][0]
             person_visible = bool(keypoints[5][2] > 0.35 and keypoints[6][2] > 0.35)
+            cue = self.action_cues.analyze(pose["keypoints"], time.time())
             selected = max(faces, key=lambda item: item["risk"]) if faces else None
             return {
                 "face": selected["label"] if selected else "NONE",
@@ -74,6 +78,7 @@ class VisionEngine:
                 "person_visible": person_visible,
                 "pose_risk": round(float(pose["pose_risk"]), 2) if person_visible else None,
                 "pose_features": pose["pose_features"] if person_visible else {},
+                "action_cue": cue,
                 "threat_score": round(float(threat["threat_score"]), 2) if person_visible or faces else None,
                 "keypoints": keypoints.tolist() if person_visible else None,
                 "image_width": frame.shape[1],
@@ -88,8 +93,7 @@ class VisionEngine:
             raise ValueError("Enter a name using letters, numbers, _ or - (up to 40 characters).")
         frame = self.decode(image_bytes)
         with self.lock:
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            faces = [box for box in detect_faces(gray) if box[2] >= 80]
+            faces = [box for box in detect_faces(frame) if box[2] >= MIN_FACE_SIZE]
             if len(faces) != 1:
                 raise ValueError("Show exactly one clear, front-facing face, then save again.")
 

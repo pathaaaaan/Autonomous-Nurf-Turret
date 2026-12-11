@@ -18,6 +18,8 @@ class BrowserEnrollmentTests(unittest.TestCase):
         self.engine = demo.VisionEngine.__new__(demo.VisionEngine)
         self.engine.lock = threading.Lock()
         self.engine.face = Mock(friend_db=[], foe_db=[])
+        self.engine.action_cues = Mock()
+        self.engine.action_cues.analyze.return_value = {"label": "Upright / neutral", "detail": "No selected posture cue is visible right now.", "level": "neutral"}
 
     def test_rejects_invalid_name_before_writing(self):
         with self.assertRaisesRegex(ValueError, "Enter a name"):
@@ -48,6 +50,7 @@ class BrowserEnrollmentTests(unittest.TestCase):
         result = self.engine.analyze(self.image)
 
         self.assertEqual(result["name"], "Hasnain")
+        self.assertEqual(result["action_cue"]["label"], "Upright / neutral")
         self.assertEqual(json.loads(json.dumps(result))["bbox"], [10, 20, 110, 120])
 
 

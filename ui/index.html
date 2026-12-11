@@ -33,9 +33,11 @@
 
       <section class="panel" aria-labelledby="results-title">
         <div class="panel-head"><h2 id="results-title">Live response</h2><span id="analysis-state" class="small-status">Waiting for camera</span></div>
-        <div class="result-grid"><div><span>Face match</span><strong id="face-result">Waiting</strong></div><div><span>Posture</span><strong id="pose-result">Waiting</strong></div><div><span>Attention cue</span><strong id="assessment-result">Waiting</strong></div><div><span>Prototype score</span><strong id="score-result">—</strong></div><div><span>Saved samples</span><strong id="sample-count">—</strong></div></div>
+        <div id="live-alert" class="live-alert idle" role="status" aria-live="polite"><strong id="alert-title">Waiting for camera</strong><span id="alert-detail">Open a camera to start face and posture analysis.</span></div>
+        <div class="result-grid"><div><span>Face match</span><strong id="face-result">Waiting</strong></div><div><span>Visible posture</span><strong id="pose-result">Waiting</strong></div><div><span>What the pose shows</span><strong id="assessment-result">Waiting</strong></div><div><span>Saved samples</span><strong id="sample-count">—</strong></div></div>
+        <p id="pose-detail" class="pose-detail">MoveNet will show a cue when your shoulders and hips are in view.</p>
         <p id="interpretation" class="interpretation">Open a camera to start. Friend and Foe mean a match with images you saved; they do not describe a person's intent.</p>
-        <div id="unknown-actions" class="unknown-actions" hidden><strong>Unknown person detected</strong><p>No saved face matched. Choose how you want to label this person, enter a name below, and save a clear image. Unknown does not automatically mean Foe.</p><div><button id="unknown-friend" class="secondary">Save as Friend</button><button id="unknown-foe" class="secondary">Save as Foe</button></div></div>
+        <div id="unknown-actions" class="unknown-actions" hidden><strong>Unknown person detected</strong><p>No saved face matched. You can add this person to the database, or review the visible posture cue. Only you can assign Friend or Foe.</p><div><button id="unknown-friend" class="secondary">Add as Friend</button><button id="unknown-foe" class="secondary">Add as Foe</button></div><p class="hint">Enter a name in “Save a face” before adding.</p></div>
       </section>
 
       <section class="panel" aria-labelledby="save-title">
@@ -49,6 +51,6 @@
   </main>
 
   <section class="activity" aria-labelledby="activity-title"><div><h2 id="activity-title">What just happened</h2><p id="latest-event" role="status" aria-live="polite">The vision demo is ready. Open a camera to begin.</p></div><ol id="event-list" aria-label="Recent activity"></ol></section>
-  <footer>Friend and Foe are labels assigned by the operator. Posture and attention cues are experimental and cannot determine whether someone is harmful.</footer>
+  <footer>Friend and Foe come from saved face labels. Pose cues describe visible movement only. Laser, Arduino, and firing are inactive in this demo.</footer>
 </body>
 </html>

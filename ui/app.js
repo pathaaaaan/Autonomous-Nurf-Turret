@@ -10,6 +10,13 @@ let lastEvent = '';
 let announcedFace = '';
 let pendingFace = '';
 let pendingFaceCount = 0;
+let announcedCue = '';
+
+function setAlert(kind, title, detail) {
+  $('live-alert').className = `live-alert ${kind}`;
+  $('alert-title').textContent = title;
+  $('alert-detail').textContent = detail;
+}
 
 function report(message, kind = 'info') {
   $('latest-event').textContent = message;
@@ -49,9 +56,11 @@ function stopCamera() {
   $('face-result').textContent = 'Waiting';
   $('pose-result').textContent = 'Waiting';
   $('assessment-result').textContent = 'Waiting';
-  $('score-result').textContent = '—';
+  $('pose-detail').textContent = 'MoveNet will show a cue when your shoulders and hips are in view.';
+  setAlert('idle', 'Camera stopped', 'Open a camera to resume face and posture analysis.');
   $('unknown-actions').hidden = true;
   announcedFace = '';
+  announcedCue = '';
   $('stop-camera').disabled = true;
   $('save-face').disabled = true;
   report('Camera stopped. Select Open camera to continue.');
@@ -85,6 +94,7 @@ async function openCamera() {
     $('stop-camera').disabled = false;
     $('save-face').disabled = false;
     $('analysis-state').textContent = 'Analyzing';
+    setAlert('idle', 'Analyzing live view', 'Face and posture results will appear shortly.');
     report('Camera opened. Your live picture is on screen; face and posture analysis is starting.');
     if (timer) clearInterval(timer);
     timer = setInterval(analyze, 950);
@@ -151,14 +161,17 @@ async function analyze() {
       data.face === 'UNKNOWN' ? 'Unknown · no saved match' : 'No face detected';
     $('face-result').textContent = faceText;
     $('unknown-actions').hidden = data.face !== 'UNKNOWN';
-    const risk = data.pose_risk;
-    $('pose-result').textContent = !data.person_visible ? 'No posture detected' : risk < .3 ? 'Low' : risk < .6 ? 'Medium' : 'High';
-    $('assessment-result').textContent = !data.person_visible ? 'No reading' : risk < .3 ? 'No notable cue' : risk < .6 ? 'Observe' : 'Review movement';
-    $('score-result').textContent = data.threat_score == null ? '—' : data.threat_score.toFixed(2);
+    const cue = data.action_cue || {label: 'Posture unclear', detail: 'Show your shoulders and hips.', level: 'unclear'};
+    $('pose-result').textContent = cue.label;
+    $('assessment-result').textContent = cue.level === 'observe' ? 'Review visible cue' : cue.level === 'neutral' ? 'No notable cue' : 'Move into view';
+    $('pose-detail').textContent = cue.detail;
     $('analysis-state').textContent = 'Live · updated now';
-    $('interpretation').textContent = data.face === 'NONE' ? 'Face the camera to check recognition. Stand farther back to show your shoulders and posture.' :
-      data.face === 'UNKNOWN' ? 'This person is not recognized. Choose Friend or Foe yourself and save a clear face image below.' :
-      `${who || 'A saved person'} was detected as ${data.face.toLowerCase()} based on saved images. The attention cue describes observed posture only.`;
+    if (data.face === 'FRIEND') setAlert('friend', `${who || 'Saved person'} detected · Friend`, 'Matched a face you saved as Friend.');
+    else if (data.face === 'FOE') setAlert('foe', `${who || 'Saved person'} detected · Foe`, 'Matched a face you saved as Foe. This is your database label, not a judgment of behavior.');
+    else if (data.face === 'UNKNOWN') setAlert('unknown', 'Unrecognized person', 'No saved face matched. Add this person as Friend or Foe, or review the posture cue below.');
+    else setAlert('no-face', 'No face detected', 'Face the camera with good lighting; keep your face clear and centered.');
+    $('interpretation').textContent = cue.level === 'observe' ? `${cue.label}: ${cue.detail} This cue does not establish intent or danger.` :
+      'Face matching uses your saved images. Pose results describe only visible body position and movement.';
     const faceKey = `${data.face}:${data.name || ''}`;
     if (faceKey === pendingFace) pendingFaceCount += 1;
     else { pendingFace = faceKey; pendingFaceCount = 1; }
@@ -167,8 +180,14 @@ async function analyze() {
       report(data.face === 'UNKNOWN' ? 'Unknown face detected. Save as Friend or Foe if you know this person.' :
         `${who || 'Saved person'} detected: ${data.face === 'FRIEND' ? 'Friend' : 'Foe'} match.`);
     }
+    if (data.face === 'NONE' && pendingFaceCount >= 2) announcedFace = '';
+    if (cue.level === 'observe' && cue.label !== announcedCue) {
+      announcedCue = cue.label;
+      report(`Posture cue: ${cue.label}. ${cue.detail}`);
+    } else if (cue.level !== 'observe') announcedCue = '';
   } catch (error) {
     $('analysis-state').textContent = 'Analysis paused';
+    setAlert('unknown', 'Analysis paused', 'The camera is open, but analysis failed. Check the activity message and retry.');
     report(`Analysis problem: ${error.message}`, 'error');
   } finally { analyzing = false; }
 }

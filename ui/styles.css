@@ -18,6 +18,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .section-head p, .panel p { color: #536b7b; margin: 0 0 15px; line-height: 1.45; }
 .chip, .small-status { border-radius: 100px; background: #e7eef2; color: #3d586a; padding: 6px 10px; font-size: .8rem; white-space: nowrap; }
 .chip.live { background: #ddf3eb; color: #17684f; }
+.live-alert { display: grid; gap: 4px; padding: 13px 15px; margin: 14px 0 12px; border-radius: 10px; border-left: 5px solid #99adba; background: #eef3f6; }
+.live-alert strong { font-size: 1.08rem; }
+.live-alert span { font-size: .86rem; line-height: 1.4; }
+.live-alert.friend { background: #e4f6ed; border-color: #2d9468; color: #14533c; }
+.live-alert.foe { background: #fcebe7; border-color: #c85e4a; color: #823625; }
+.live-alert.unknown { background: #fff4d9; border-color: #bf8924; color: #704b12; }
+.live-alert.no-face { background: #eef3f6; border-color: #7a95a4; color: #34505e; }
 .camera-frame { aspect-ratio: 4/3; position: relative; background: #112733; border-radius: 12px; overflow: hidden; }
 .camera-frame video, .camera-frame canvas { position: absolute; width: 100%; height: 100%; inset: 0; object-fit: contain; transform: scaleX(-1); }
 .camera-frame canvas { pointer-events: none; }
@@ -43,6 +50,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .result-grid div { background: #f3f7f8; border-radius: 9px; padding: 11px; min-height: 68px; }
 .result-grid span { display: block; color: #637985; font-size: .78rem; margin-bottom: 5px; }
 .result-grid strong { font-size: 1.06rem; }
+.pose-detail { font-size: .86rem; margin: 0 0 12px !important; }
 .interpretation { border-left: 3px solid #6eaabb; padding-left: 10px; font-size: .86rem; margin-bottom: 0 !important; }
 .unknown-actions { margin-top: 14px; padding: 13px; border: 1px solid #d4e4e8; border-radius: 9px; background: #f2f8fa; }
 .unknown-actions p { font-size: .86rem; margin: 6px 0 10px !important; }
