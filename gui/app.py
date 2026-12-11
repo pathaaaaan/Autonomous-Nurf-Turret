@@ -1,154 +1,101 @@
-import sys, os, time, cv2, tkinter as tk
+import sys, os, cv2, tkinter as tk
+import queue
 
 # ---- fix imports ----
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, PROJECT_ROOT)
 
-# ---- core modules ----
-from pose_module.pose_module import PoseModule
-from face_module import FaceRecognizer
-from threat_scorer.threat_module import ThreatModule
-from state_machine.state_machine import StateMachine
-
 # ---- GUI ----
 from gui.video_panel import VideoPanel
-from gui.status_panel import StatusPanel
-from gui.control_panel import ControlPanel
-from gui.config import WINDOW_TITLE, WINDOW_SIZE
-from gui.theme import THEME
-
-# ---- calibration + control ----
-from tools.calibration.save_load import load_config
-from control.turret_aim_controller import TurretAimController
-
-# ---- hardware ----
-from hardware.serial_controller import SerialController
-from hardware.turret_controller import TurretController
+from gui.application import Application
 
 
-# =========================
-# INIT CORE MODULES
-# =========================
-pose = PoseModule("pose_module/model/movenet_thunder.tflite")
-face = FaceRecognizer(db_path="database")
-threat = ThreatModule()
-state_machine = StateMachine()
-
-# =========================
-# LOAD CALIBRATION
-# =========================
-config = load_config()
-if config is None or config.get("center_angle") is None:
-  raise RuntimeError("[ERROR] Calibration not found. Run calibration tool first.")
-
-controller = TurretAimController(config)
-
-# =========================
-# INIT HARDWARE
-# =========================
-serial_ctrl = SerialController(port='COM6')
-serial_ctrl.connect()
-
-turret = TurretController(serial_ctrl)
-
-# =========================
-# STATE
-# =========================
-gun_status = "IDLE"
-target_source = "NONE"
-
-# =========================
-# SMOOTHING (ANTI-JITTER)
-# =========================
-smooth_x = None
-ALPHA = 0.2
-
-def smooth(value):
-  global smooth_x
-
-  if value is None:
-    return None
-
-  if smooth_x is None:
-    smooth_x = value
-  else:
-    smooth_x = ALPHA * value + (1 - ALPHA) * smooth_x
-
-  return smooth_x
-
-cap = cv2.VideoCapture(0)
+application = Application()
 
 # =========================
 # GUI SETUP
 # =========================
 root = tk.Tk()
-root.title(WINDOW_TITLE)
-root.geometry(WINDOW_SIZE)
+root.title("Vision demo — face and posture")
+root.geometry("1180x760")
+root.minsize(900, 620)
+root.configure(bg="#eaf0f4")
 
-main_frame = tk.Frame(root, bg=THEME["bg"])
+header = tk.Frame(root, bg="#17324d", padx=18, pady=12)
+header.pack(fill="x")
+tk.Label(header, text="Vision demo", font=("Helvetica", 22, "bold"),
+         bg="#17324d", fg="white").pack(anchor="w")
+tk.Label(header, text="Choose a camera • Save faces • Watch live face and posture analysis",
+         font=("Helvetica", 11), bg="#17324d", fg="#d9e6ef").pack(anchor="w")
+
+main_frame = tk.Frame(root, bg="#eaf0f4")
 main_frame.pack(fill="both", expand=True, padx=10, pady=10)
 
-status_panel = StatusPanel(main_frame)
-status_panel.pack(side="left", fill="y", padx=10)
+sidebar = tk.Frame(main_frame, bg="white", width=350, padx=15, pady=14)
+sidebar.pack(side="left", fill="y", padx=(0, 10))
+sidebar.pack_propagate(False)
+
+def info(text, size=11, bold=False):
+  tk.Label(sidebar, text=text, bg="white", fg="#17324d", anchor="w",
+           justify="left", wraplength=315,
+           font=("Helvetica", size, "bold" if bold else "normal")).pack(fill="x", pady=(0, 9))
+
+info("How to use this demo", 17, True)
+info("1. Choose a camera until your live picture appears.")
+info("2. Stand in view. Face and posture analysis start automatically.")
+info("3. To recognize someone, select Friend or Foe, enter a name, and save 3–5 clear face images.")
+info("4. Step away and back to compare the live face with saved images.")
+
+info("Camera", 13, True)
+camera_index = tk.StringVar(value=str(application.runtime_config.camera_index))
+camera_row = tk.Frame(sidebar, bg="white")
+camera_row.pack(fill="x", pady=(0, 8))
+tk.OptionMenu(camera_row, camera_index, "0", "1", "2", "3").pack(side="left")
+tk.Button(camera_row, text="Use this camera", bg="#1769aa", fg="white",
+          command=lambda: application.worker.request_camera(int(camera_index.get()))).pack(side="left", padx=8)
+info("If your iPhone appears, try camera 1 or 2.")
+
+info("Save a face", 13, True)
+role = tk.StringVar(value="friend")
+role_row = tk.Frame(sidebar, bg="white")
+role_row.pack(fill="x")
+for value in ("friend", "foe"):
+  tk.Radiobutton(role_row, text=value.title(), variable=role, value=value,
+                 bg="white").pack(side="left", padx=(0, 12))
+info("Person's name (letters, numbers, _ or -)")
+name_entry = tk.Entry(sidebar, font=("Helvetica", 12))
+name_entry.pack(fill="x", ipady=5, pady=(0, 8))
+tk.Button(sidebar, text="Save face from live camera", bg="#1769aa", fg="white",
+          command=lambda: application.worker.request_enrollment(role.get(), name_entry.get().strip())).pack(fill="x", ipady=7)
+info("Images are saved in the database folder. Keep your face clear and centered.")
 
 video_container = tk.Frame(
   main_frame,
-  bg=THEME["panel"],
-  bd=4,
-  relief="sunken"
+  bg="white", padx=15, pady=15
 )
 video_container.pack(side="right", fill="both", expand=True)
 
 video_panel = VideoPanel(video_container)
-video_panel.pack(padx=5, pady=5)
-
-action_bar = tk.Frame(
-  root,
-  bg=THEME["panel"],
-  bd=3,
-  relief="ridge"
-)
-action_bar.pack(fill="x", padx=10, pady=10)
-
-# =========================
-# CONTROL CALLBACKS
-# =========================
-def on_target():
-  global gun_status, target_source
-  gun_status = "TRACKING"
-  target_source = "OPERATOR"
-
-def on_fire():
-  global gun_status
-  gun_status = "FIRING"
-  # trigger ON
-  turret.fire(True)
-  # auto reset after 1 second
-  root.after(1000, lambda: turret.fire(False))
-
-def on_ignore():
-  global gun_status, target_source
-  gun_status = "IDLE"
-  target_source = "NONE"
-  state_machine._reset()
-
-def on_reset():
-  global gun_status, target_source
-  gun_status = "IDLE"
-  target_source = "NONE"
-  state_machine._reset()
-  print("[SYSTEM] Manual reset triggered")
-
-controls = ControlPanel(
-  action_bar,
-  callbacks={
-    "target": on_target,
-    "fire": on_fire,
-    "ignore": on_ignore,
-    "reset": on_reset
-  }
-)
-controls.pack()
+tk.Label(video_container, text="Live camera", bg="white", fg="#17324d",
+         font=("Helvetica", 17, "bold")).pack(anchor="w")
+video_panel.configure(text="Waiting for a camera frame...", bg="#dfe8ec", fg="#17324d",
+                      font=("Helvetica", 14), width=64, height=18)
+video_panel.pack(fill="both", expand=True, pady=(8, 12))
+if not application.camera.isOpened():
+  video_panel.configure(
+    text="Camera unavailable\nChoose another camera on the left",
+    justify="center"
+  )
+result_text = tk.StringVar(value="Waiting for live analysis...")
+message_text = tk.StringVar(value="Choose a camera and stand in view. No button press is needed for analysis.")
+tk.Label(video_container, textvariable=result_text, bg="white", fg="#17324d",
+         font=("Helvetica", 12), justify="left", anchor="w", wraplength=650).pack(fill="x")
+tk.Label(video_container, textvariable=message_text, bg="#e5f2fa", fg="#17324d",
+         font=("Helvetica", 11), justify="left", anchor="w", wraplength=650,
+         padx=10, pady=8).pack(fill="x", pady=(8, 0))
+tk.Label(video_container, text="Friend/Foe means a match to saved images. Posture and threat scores are experimental.",
+         bg="white", fg="#516779", font=("Helvetica", 10), anchor="w",
+         wraplength=650).pack(fill="x", pady=(8, 0))
 
 # =========================
 # DRAWING HELPERS
@@ -203,87 +150,40 @@ def draw_skeleton(frame, keypoints, conf_thresh=0.4):
 # MAIN LOOP
 # =========================
 def update():
-  global gun_status, target_source
-
-  ret, frame = cap.read()
-  frame = cv2.flip(frame, 1)
-  if not ret:
-    root.after(10, update)
+  try:
+    result = application.results.get_nowait()
+  except queue.Empty:
+    root.after(30, update)
     return
 
-  ts = time.time()
-
-  pose_out = pose.process_frame(frame, ts, person_id=0)
-  face_out = face.process_frame(frame)
-  threat_data = threat.update(face_out, pose_out)
-  state_data = state_machine.update(threat_data)
-
-  # ---- AUTO TARGET ----
-  if state_data["state"] == "DECISION_LOCKED":
-    gun_status = "TRACKING"
-    target_source = "AI"
-
-  # ---- STATUS PANEL ----
-  pose_risk = threat_data["pose_risk"]
-  pose_risk_label = "LOW" if pose_risk < 0.3 else "MEDIUM" if pose_risk < 0.6 else "HIGH"
-
-  status_panel.update({
-    "state": state_data["state"],
-    "threat_score": state_data["threat_score"],
-    "face_label": threat_data.get("face_label", "NONE"),
-    "pose_risk_label": pose_risk_label,
-    "gun_status": gun_status,
-    "target_source": target_source
-  })
-
-  # =========================
-  # TARGET → CONTROL → HARDWARE
-  # =========================
-  img_x = None
-  h, w, _ = frame.shape
-
-  if gun_status == "TRACKING" and threat_data.get("pose_keypoints") is not None:
-    kp = threat_data["pose_keypoints"][0][0]
-
-    ls_y, ls_x, ls_c = kp[5]
-    rs_y, rs_x, rs_c = kp[6]
-
-    if ls_c > 0.4 and rs_c > 0.4:
-      img_x = ((ls_x + rs_x) / 2) * w
-    else:
-      n_y, n_x, n_c = kp[0]
-      if n_c > 0.4:
-        img_x = n_x * w
-
-  img_x = smooth(img_x)
-
-  # ---- CONTROL ----
-  angle = controller.update(img_x, w)
-  turret.set_angle(int(angle))
-
-  # ---- FIRE LOGIC ----
-  fire = (state_data["state"] == "DECISION_LOCKED")
-  turret.fire(fire)
-
-  # ---- MOVEMENT LED ----
-  movement = (int(angle) != turret.last_angle)
-  turret.set_movement(movement)
-
-  # ---- DRAW ----
-  draw_face_bbox(frame,
-    threat_data.get("face_bbox"),
-    threat_data.get("face_label"))
-
-  draw_skeleton(frame,
-    threat_data.get("pose_keypoints"))
-
-  video_panel.update_frame(frame)
-
+  frame = result.get("frame")
+  if frame is not None:
+    frame = frame.copy()
+    draw_face_bbox(frame, result.get("face_bbox"), result.get("face_label"))
+    draw_skeleton(frame, result.get("pose_keypoints"))
+    video_panel.update_frame(frame)
+    face = {"ALLY": "Friend", "THREAT": "Foe", "UNKNOWN": "Unknown",
+            None: "No face detected"}.get(result.get("face_label"), "No face detected")
+    score = result.get("threat_score")
+    score_text = f"{score:.2f}" if isinstance(score, (int, float)) else "--"
+    result_text.set(f"Face: {face}   |   Posture: {result.get('pose_risk_label', '--')}\n"
+                    f"Threat score: {score_text}   |   State: {result.get('state', '--')}   |   "
+                    f"Saved samples: {result.get('enrolled_count', 0)}")
+  else:
+    video_panel.configure(image="", text=f"Camera {result.get('camera_index', 0)} unavailable\n"
+                          "Choose another camera on the left.")
+    video_panel.image = None
+    result_text.set("No camera frames yet. Face and posture analysis are waiting.")
+  message_text.set(result.get("message", ""))
   root.after(10, update)
 
 
+def shutdown():
+  application.close()
+  root.destroy()
+
+
+root.protocol("WM_DELETE_WINDOW", shutdown)
+application.worker.start()
 update()
 root.mainloop()
-
-cap.release()
-serial_ctrl.close()

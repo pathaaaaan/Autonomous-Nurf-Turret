@@ -5,8 +5,9 @@ from face_module.models.facenet import get_embedding
 from face_module.db.preprocess import crop_face
 from face_module.vision.detector import detect_faces
 
-def load_embeddings(db_path):
+def load_embeddings(db_path, include_names=False):
   friend, foe = [], []
+  friend_names, foe_names = [], []
 
   for label in ["friend", "foe"]:
     base = os.path.join(db_path, label)
@@ -14,12 +15,16 @@ def load_embeddings(db_path):
       continue
 
     for person in os.listdir(base):
-      person_dir = os.path.join(base, person)
-      for file in os.listdir(person_dir):
-        if not file.lower().endswith((".jpg", ".png")):
+      person_path = os.path.join(base, person)
+      if os.path.isdir(person_path):
+        images = (os.path.join(person_path, file) for file in os.listdir(person_path))
+      else:
+        images = (person_path,)
+      for image_path in images:
+        if not image_path.lower().endswith((".jpg", ".png")):
           continue
 
-        img = cv2.imread(os.path.join(person_dir, file))
+        img = cv2.imread(image_path)
         if img is None:
           continue
 
@@ -35,6 +40,13 @@ def load_embeddings(db_path):
 
         emb = get_embedding(face)
 
-        (friend if label == "friend" else foe).append(emb)
+        if label == "friend":
+          friend.append(emb)
+          friend_names.append(person if os.path.isdir(person_path) else os.path.splitext(person)[0])
+        else:
+          foe.append(emb)
+          foe_names.append(person if os.path.isdir(person_path) else os.path.splitext(person)[0])
 
+  if include_names:
+    return friend, foe, friend_names, foe_names
   return friend, foe

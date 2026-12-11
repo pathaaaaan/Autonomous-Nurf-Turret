@@ -13,5 +13,5 @@ class VideoPanel(tk.Label):
     frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
     img = Image.fromarray(frame)
     imgtk = ImageTk.PhotoImage(image=img)
-    self.configure(image=imgtk)
+    self.configure(image=imgtk, text="")
     self.image = imgtk
