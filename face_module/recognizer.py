@@ -19,8 +19,7 @@ class FaceRecognizer:
     self.friend_db, self.foe_db, self.friend_names, self.foe_names = load_embeddings(self.db_path, include_names=True)
 
   def process_frame(self, frame):
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    faces = detect_faces(gray)
+    faces = detect_faces(frame)
 
     results = []
 

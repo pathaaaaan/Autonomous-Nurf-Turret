@@ -28,12 +28,11 @@ def load_embeddings(db_path, include_names=False):
         if img is None:
           continue
 
-        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-        faces = detect_faces(gray)
+        faces = detect_faces(img)
         if len(faces) == 0:
           continue
 
-        x, y, w, h = faces[0]
+        x, y, w, h = max(faces, key=lambda box: box[2] * box[3])
         face = crop_face(img, x, y, w, h)
         if face is None:
           continue
