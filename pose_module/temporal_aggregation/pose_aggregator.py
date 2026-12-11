@@ -34,15 +34,16 @@ class PoseAggregator:
         # hands bent detection
         hands_above = features["left_wrist_above"] and features["right_wrist_above"]
         elbow_bent = (features["left_elbow_angle"] < 115.0) and (features["right_elbow_angle"] < 115.0)
-        if hands_above and elbow_bent:
+        if features.get("arms_visible", True) and hands_above and elbow_bent:
             self.hands_bent_score += 1.0
 
         # crouch detection: hip_knee_gap small -> crouch
-        if features["hip_knee_gap"] < 0.06:   # tune per camera
+        if features.get("legs_visible", True) and features["hip_knee_gap"] < 0.06:   # tune per camera
             self.crouch_score += 0.9
 
         # torso lean & motion: compute forward velocity
-        if self.last_shoulder is not None and delta_t > 0:
+        torso_visible = features.get("torso_visible", True)
+        if torso_visible and self.last_shoulder is not None and delta_t > 0:
             cur = features["shoulder_center"]
             dx = cur - self.last_shoulder
             speed = (dx[1]**2 + dx[0]**2)**0.5 / delta_t
@@ -50,30 +51,30 @@ class PoseAggregator:
             speed = 0.0
 
         # forward lean: torso_angle > 18 deg and forward speed > 0.15
-        if features["torso_angle"] > 18.0 and speed > 0.12:
+        if torso_visible and features["torso_angle"] > 18.0 and speed > 0.12:
             self.lean_move_score += 1.2
 
         # acceleration: compare last velocity
         accel = abs(speed - self.last_velocity) / (delta_t + 1e-6)
-        if accel > 0.5:
+        if torso_visible and accel > 0.5:
             self.accel_score += 1.5
 
         # stance: hands near hips and feet distance wide (low weight)
         # simple: wrist-hip distance
         lw = features["left_wrist"]; rw = features["right_wrist"]; hip = features["hip_center"]
-        if (math.hypot(lw[0]-hip[0], lw[1]-hip[1]) < 0.06 and math.hypot(rw[0]-hip[0], rw[1]-hip[1]) < 0.06):
+        if features.get("arms_visible", True) and torso_visible and (math.hypot(lw[0]-hip[0], lw[1]-hip[1]) < 0.06 and math.hypot(rw[0]-hip[0], rw[1]-hip[1]) < 0.06):
             self.stance_score += 0.3
 
         # suppression: if both elbows nearly straight and speed low, subtract
-        if features["left_elbow_angle"] > 150 and features["right_elbow_angle"] > 150 and speed < 0.05:
+        if features.get("arms_visible", True) and features["left_elbow_angle"] > 150 and features["right_elbow_angle"] > 150 and speed < 0.05:
             # strong suppression so casual standing/waving doesn't flag
             self.hands_bent_score = max(0.0, self.hands_bent_score - 0.8)
             self.lean_move_score = max(0.0, self.lean_move_score - 0.4)
 
         # update temporal markers
         self.persistence_time += delta_t
-        self.last_shoulder = features["shoulder_center"]
-        self.last_velocity = speed
+        self.last_shoulder = features["shoulder_center"] if torso_visible else None
+        self.last_velocity = speed if torso_visible else 0.0
 
     def pose_risk(self):
         score = (

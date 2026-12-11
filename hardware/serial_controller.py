@@ -9,6 +9,10 @@ class SerialController:
     self.timeout = timeout
     self.ser = None
 
+  @property
+  def is_connected(self):
+    return self.ser is not None and self.ser.is_open
+
   def connect(self):
     try:
       self.ser = serial.Serial(self.port, self.baudrate, timeout=self.timeout)
@@ -19,7 +23,7 @@ class SerialController:
       self.ser = None
 
   def send(self, command: str):
-    if self.ser and self.ser.is_open:
+    if self.is_connected:
       try:
         message = f"{command}\n"
         self.ser.write(message.encode())
@@ -29,6 +33,6 @@ class SerialController:
       print("[WARN] Serial not connected")
 
   def close(self):
-    if self.ser and self.ser.is_open:
+    if self.is_connected:
       self.ser.close()
       print("[INFO] Serial connection closed")

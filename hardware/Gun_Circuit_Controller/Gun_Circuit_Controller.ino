@@ -15,6 +15,9 @@ int targetAngle = 90;
 
 bool firing = false;
 unsigned long fireStart = 0;
+bool armed = false;
+unsigned long lastHeartbeat = 0;
+const unsigned long heartbeatTimeout = 2000;
 
 String inputBuffer = "";
 
@@ -29,10 +32,14 @@ void setup() {
 
   turretServo.write(currentAngle);
   triggerServo.write(90);  // default (released position)
+  digitalWrite(ledRed, LOW);
+  digitalWrite(ledGreen, LOW);
+  lastHeartbeat = millis();
 }
 
 void loop() {
   readSerial();
+  enforceSafetyTimeout();
   updateTurret();
   updateTrigger();  // 🔥 handles firing sequence
 }
@@ -58,6 +65,27 @@ void processCommand(String cmd) {
 
   switch (type) {
 
+    case 'P':  // Heartbeat
+      if (value == 1) {
+        lastHeartbeat = millis();
+      }
+      break;
+
+    case 'S':  // Software arm/disarm
+      armed = value == 1;
+      if (!armed) {
+        stopFiring();
+      }
+      break;
+
+    case 'E':  // Emergency stop
+      if (value == 1) {
+        armed = false;
+        stopFiring();
+        targetAngle = 90;
+      }
+      break;
+
     case 'A':  // Angle
       value = constrain(value, 50, 130);
       if (value != targetAngle) {
@@ -67,12 +95,25 @@ void processCommand(String cmd) {
       break;
 
     case 'F':  // 🔥 FIRE (single-shot trigger)
-      if (value == 1 && !firing) {
+      if (value == 1 && armed && !firing) {
         firing = true;
         fireStart = millis();
 
         digitalWrite(ledRed, HIGH);
         triggerServo.write(60);  // press trigger
+      }
+
+      void stopFiring() {
+        triggerServo.write(90);
+        digitalWrite(ledRed, LOW);
+        firing = false;
+      }
+
+      void enforceSafetyTimeout() {
+        if (millis() - lastHeartbeat > heartbeatTimeout) {
+          armed = false;
+          stopFiring();
+        }
       }
       break;
 

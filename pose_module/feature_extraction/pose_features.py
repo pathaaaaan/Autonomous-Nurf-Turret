@@ -60,6 +60,9 @@ class PoseFeatureExtractor:
         right_wrist_above = right_wrist[1] < right_shoulder[1] - 0.03
 
         features = {
+            "arms_visible": bool(min(kp[[LS, RS, LE, RE, LW, RW], 2]) >= 0.35),
+            "torso_visible": bool(min(kp[[LS, RS, LH, RH], 2]) >= 0.35),
+            "legs_visible": bool(min(kp[[LH, RH, LK, RK], 2]) >= 0.35),
             "left_elbow_angle": left_elbow_angle,
             "right_elbow_angle": right_elbow_angle,
             "torso_angle": torso_angle,
